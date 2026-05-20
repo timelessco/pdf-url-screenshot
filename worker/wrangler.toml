@@ -1,7 +1,9 @@
 name = "pdf-screenshot"
 main = "src/index.ts"
 compatibility_date = "2025-05-01"
-compatibility_flags = ["nodejs_compat"]
+# Intentionally no nodejs_compat — mupdf otherwise detects "Node" via process.versions.node
+# and tries createRequire(import.meta.url), which workerd doesn't populate.
+compatibility_flags = []
 
 [vars]
 NODE_ENV = "production"
