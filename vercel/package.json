@@ -1,0 +1,29 @@
+{
+  "name": "pdf-screenshot-vercel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vercel Functions port of the PDF thumbnail service",
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "vercel dev",
+    "deploy": "vercel deploy",
+    "deploy:prod": "vercel deploy --prod"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.926.0",
+    "@upstash/ratelimit": "^2.0.5",
+    "@upstash/redis": "^1.34.3",
+    "canvas": "^3.2.0",
+    "pdfjs-dist": "3.4.120",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@vercel/node": "^5.1.0",
+    "typescript": "^5.6.0",
+    "vercel": "^39.0.0"
+  }
+}
