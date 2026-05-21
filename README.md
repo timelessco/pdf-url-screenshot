@@ -1,35 +1,37 @@
-# PDF Screenshot Service
+# 📄 PDF Screenshot Service
 
-A service that generates PNG thumbnails from PDF URLs and uploads them to Cloudflare R2 storage. Ships in two forms: a long-running **Fastify** server you can self-host (e.g. on Hetzner) and a **Vercel** serverless function. Both expose the same API contract.
+> Turn any PDF URL into a PNG thumbnail, stored on Cloudflare R2 and ready to serve. 🖼️☁️
 
-## Deployment options
+Ships in two flavors: a long-running **🐎 Fastify** server you can self-host (e.g. on Hetzner) and a **⚡ Vercel** serverless function. Same API contract on both — pick the one that fits your hosting.
+
+## 🚀 Deployment options
 
 | Path | What it is | When to use |
 | --- | --- | --- |
-| **Root (`index.ts`, `routes/`) — Fastify on Hetzner** | Long-running Fastify server, PM2-managed, runs on your own box. | Dedicated host, lowest per-request latency, full Swagger UI, predictable bill. |
-| **`vercel/` — Vercel serverless function** | Vercel Function (Node 22) — `pdfjs-dist` + `canvas`, R2 via `@aws-sdk/client-s3`, optional Upstash rate-limit. | Zero ops, scale-to-zero, deploy on `git push`. ~2–3s cold start; sub-second warm. |
+| 🐎 **Fastify on Hetzner** (`index.ts`, `routes/`) | Long-running Fastify server, PM2-managed, runs on your own box. | Dedicated host, lowest per-request latency, full Swagger UI, predictable bill. |
+| ⚡ **Vercel serverless** (`vercel/`) | Vercel Function (Node 22) — `pdfjs-dist` + `canvas`, R2 via `@aws-sdk/client-s3`, optional Upstash rate-limit. | Zero ops, scale-to-zero, deploy on `git push`. ~2–3s cold start; sub-second warm. |
 
-Both paths render the same way (`pdfjs-dist` + `canvas`) and upload to the same R2 bucket, so a thumbnail produced by one is interchangeable with the other.
+🔁 Both paths render the same way (`pdfjs-dist` + `canvas`) and upload to the same R2 bucket, so a thumbnail produced by one is interchangeable with the other.
 
-## Features
+## ✨ Features
 
-- PNG thumbnail generated from the first page of any PDF URL
-- Upload to Cloudflare R2 using the S3 API
-- Bearer-token API authentication
-- Rate limiting (built-in Fastify plugin; Upstash on Vercel)
-- Interactive Swagger/OpenAPI documentation (Fastify path)
-- TypeScript end-to-end
+- 🖼️ PNG thumbnail generated from the first page of any PDF URL
+- ☁️ Upload to Cloudflare R2 using the S3 API
+- 🔐 Bearer-token API authentication
+- 🛡️ Rate limiting (built-in Fastify plugin; Upstash on Vercel)
+- 📚 Interactive Swagger/OpenAPI documentation (Fastify path)
+- 💎 TypeScript end-to-end
 
 ---
 
-## Path A — Fastify (Hetzner / self-host)
+## 🐎 Path A — Fastify (Hetzner / self-host)
 
-### Prerequisites
+### 📋 Prerequisites
 - Node.js 18+
 - PM2 (production)
 - Cloudflare R2 credentials
 
-### Install
+### 📦 Install
 
 ```bash
 git clone <repository-url>
@@ -40,7 +42,7 @@ cp env.example .env
 npm run build
 ```
 
-### Run
+### ▶️ Run
 
 ```bash
 npm run dev              # dev mode
@@ -51,7 +53,7 @@ npm run pm2:restart      # restart after deploy
 
 Server listens on `PORT` (default `3000`).
 
-### Required environment
+### 🔧 Required environment
 
 | Variable | Notes |
 | --- | --- |
@@ -64,7 +66,7 @@ Server listens on `PORT` (default `3000`).
 | `PORT` | Server port (default `3000`) |
 | `SERVER_URL` | Full server URL for Swagger (default `http://localhost:3000`) |
 
-### Generating an API key
+### 🔑 Generating an API key
 
 ```bash
 node -e "console.log('sk_live_' + require('crypto').randomBytes(32).toString('hex'))"
@@ -72,7 +74,7 @@ node -e "console.log('sk_live_' + require('crypto').randomBytes(32).toString('he
 
 Add it to `API_KEYS` (comma-separated if multiple).
 
-### Swagger UI
+### 📚 Swagger UI
 
 Once the server is running:
 
@@ -84,11 +86,11 @@ Click **🔒 Authorize**, paste your API key, and try endpoints directly.
 
 ---
 
-## Path B — Vercel serverless
+## ⚡ Path B — Vercel serverless
 
 The Vercel implementation lives entirely under `vercel/` and is self-contained (own `package.json`).
 
-### One-time setup
+### 🛠️ One-time setup
 
 ```bash
 cd vercel
@@ -98,7 +100,7 @@ vercel login
 vercel link --yes --project pdf-screenshot
 ```
 
-### Configure environment
+### 🔧 Configure environment
 
 Required (preview + production scopes):
 
@@ -126,16 +128,16 @@ vercel env add R2_ACCOUNT_ID preview
 # …repeat for every variable above, then for `production` scope when ready
 ```
 
-### Deploy
+### 🚢 Deploy
 
 ```bash
 npm run deploy           # preview deploy
 npm run deploy:prod      # production deploy
 ```
 
-> **Vercel "Deployment Protection"**: by default, preview URLs require Vercel SSO. Either disable it (Project Settings → Deployment Protection) before testing from external clients, or use `vercel curl` (the CLI handles SSO automatically).
+> 🔒 **Vercel "Deployment Protection"**: by default, preview URLs require Vercel SSO. Either disable it (Project Settings → Deployment Protection) before testing from external clients, or use `vercel curl` (the CLI handles SSO automatically).
 
-### Local validation without deploying
+### 🧪 Local validation without deploying
 
 ```bash
 cd vercel
@@ -147,24 +149,24 @@ npm run dev                             # `vercel dev` against linked project + 
 
 ---
 
-## API
+## 🔌 API
 
 Both deploy paths expose the same endpoint.
 
 ### `POST /upload/pdf-screenshot` (Fastify) / `POST /api/upload/pdf-screenshot` (Vercel)
 
-**Headers**
+**📨 Headers**
 ```
 Authorization: Bearer YOUR_API_KEY
 Content-Type: application/json
 ```
 
-**Body**
+**📦 Body**
 ```json
 { "url": "https://example.com/document.pdf", "userId": "alice" }
 ```
 
-**Success (200)**
+**✅ Success (200)**
 ```json
 {
   "success": true,
@@ -173,7 +175,7 @@ Content-Type: application/json
 }
 ```
 
-**Errors**
+**❌ Errors**
 
 | Code | Meaning |
 | --- | --- |
@@ -182,7 +184,7 @@ Content-Type: application/json
 | `429` | Rate limit exceeded |
 | `500` | Render or upload failure (details in body) |
 
-### Curl
+### 🌀 Curl
 
 Fastify:
 ```bash
@@ -202,16 +204,16 @@ curl -X POST https://<your-deployment>.vercel.app/api/upload/pdf-screenshot \
 
 ---
 
-## Rate limiting
+## 🛡️ Rate limiting
 
-- **Fastify (Hetzner)** — `@fastify/rate-limit`. Global: 100 req/min/IP. PDF endpoint: 10 req/hour/IP. Localhost is whitelisted.
-- **Vercel** — `@upstash/ratelimit` against Upstash Redis. Global: 100 req/min/IP. PDF endpoint: 10 req/min/IP. If Upstash env vars are unset, the limiter logs a warning and allows all traffic.
+- 🐎 **Fastify (Hetzner)** — `@fastify/rate-limit`. Global: 100 req/min/IP. PDF endpoint: 10 req/hour/IP. Localhost is whitelisted.
+- ⚡ **Vercel** — `@upstash/ratelimit` against Upstash Redis. Global: 100 req/min/IP. PDF endpoint: 10 req/min/IP. If Upstash env vars are unset, the limiter logs a warning and allows all traffic.
 
 Rate-limit headers (`x-ratelimit-limit`, `x-ratelimit-remaining`, `x-ratelimit-reset`) are present on the Fastify path.
 
 ---
 
-## Project structure
+## 🗂️ Project structure
 
 ```
 pdf-url-screenshot/
@@ -251,15 +253,15 @@ pdf-url-screenshot/
 
 ---
 
-## Technical details
+## ⚙️ Technical details
 
-### PDF rendering
+### 🖼️ PDF rendering
 
 - `pdfjs-dist 3.4.120` (legacy build) + `canvas 3.2.0` (Cairo).
 - Renders page 1 at 1.5× scale by default.
 - Output is a PNG buffer.
 
-### Storage
+### 📦 Storage
 
 - Cloudflare R2 via AWS S3 SDK (`@aws-sdk/client-s3`).
 - Object key shape: `pdf_thumbnails/{userId}/thumb-{filename}.png`.
@@ -267,9 +269,9 @@ pdf-url-screenshot/
 
 ---
 
-## Troubleshooting
+## 🩺 Troubleshooting
 
-### Fastify (Hetzner)
+### 🐎 Fastify (Hetzner)
 
 ```bash
 npm run pm2:status     # check process state
@@ -278,7 +280,7 @@ npm run pm2:restart    # restart after deploy
 npm run pm2:delete && npm run build && npm run pm2:start   # full reset
 ```
 
-### Vercel
+### ⚡ Vercel
 
 ```bash
 vercel ls                                       # list recent deployments
@@ -287,4 +289,4 @@ vercel logs <deployment-url> --json             # runtime logs
 vercel curl "<deployment-url>/api/..." -- ...   # auth-aware curl through deployment protection
 ```
 
-For the full history of how the Vercel path was put together (what broke, what got pinned, why we ended up on Node 22 + `canvas` instead of other combos), see [`docs/serverless-migration.md`](docs/serverless-migration.md).
+📖 For the full history of how the Vercel path was put together (what broke, what got pinned, why we ended up on Node 22 + `canvas` instead of other combos), see [`docs/serverless-migration.md`](docs/serverless-migration.md).
