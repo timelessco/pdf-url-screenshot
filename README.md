@@ -1,382 +1,290 @@
 # PDF Screenshot Service
 
-A high-performance Fastify server that generates thumbnail images from PDF documents and uploads them to Cloudflare R2 storage.
+A service that generates PNG thumbnails from PDF URLs and uploads them to Cloudflare R2 storage. Ships in two forms: a long-running **Fastify** server you can self-host (e.g. on Hetzner) and a **Vercel** serverless function. Both expose the same API contract.
+
+## Deployment options
+
+| Path | What it is | When to use |
+| --- | --- | --- |
+| **Root (`index.ts`, `routes/`) — Fastify on Hetzner** | Long-running Fastify server, PM2-managed, runs on your own box. | Dedicated host, lowest per-request latency, full Swagger UI, predictable bill. |
+| **`vercel/` — Vercel serverless function** | Vercel Function (Node 22) — `pdfjs-dist` + `canvas`, R2 via `@aws-sdk/client-s3`, optional Upstash rate-limit. | Zero ops, scale-to-zero, deploy on `git push`. ~2–3s cold start; sub-second warm. |
+
+Both paths render the same way (`pdfjs-dist` + `canvas`) and upload to the same R2 bucket, so a thumbnail produced by one is interchangeable with the other.
 
 ## Features
 
-- 🚀 Fast PDF rendering using `pdfjs-dist` and `node-canvas`
-- 📸 Generates PNG thumbnails from the first page of PDFs
-- ☁️ Automatic upload to Cloudflare R2 storage
-- 🔐 Bearer token authentication for API security
-- 📚 Interactive Swagger/OpenAPI documentation
-- 🛡️ Built-in rate limiting to prevent abuse
-- 🔄 Process management with PM2
-- 📝 Comprehensive logging and error handling
-- 💎 Production-ready TypeScript codebase
+- PNG thumbnail generated from the first page of any PDF URL
+- Upload to Cloudflare R2 using the S3 API
+- Bearer-token API authentication
+- Rate limiting (built-in Fastify plugin; Upstash on Vercel)
+- Interactive Swagger/OpenAPI documentation (Fastify path)
+- TypeScript end-to-end
 
-## Prerequisites
+---
 
-- Node.js (v16 or higher)
-- npm or yarn
-- PM2 (for production deployment)
+## Path A — Fastify (Hetzner / self-host)
+
+### Prerequisites
+- Node.js 18+
+- PM2 (production)
 - Cloudflare R2 credentials
 
-## Installation
+### Install
 
-1. Clone the repository:
 ```bash
 git clone <repository-url>
-cd pdf-screenshot
-```
-
-2. Install dependencies:
-```bash
+cd pdf-url-screenshot
 npm install
-```
-
-3. Configure environment variables:
-```bash
-# Copy the example file
 cp env.example .env
-
-# Edit .env and add your actual credentials
-nano .env
-```
-
-Required environment variables:
-- `R2_ACCOUNT_ID` - Your Cloudflare R2 account ID
-- `R2_ACCESS_KEY_ID` - Your R2 access key
-- `R2_SECRET_ACCESS_KEY` - Your R2 secret key
-- `R2_PUBLIC_BUCKET_URL` - Your public bucket URL
-- `R2_MAIN_BUCKET_NAME` - Your R2 bucket name
-- `PORT` - Server port (default: 3000)
-- `SERVER_URL` - Full server URL for API documentation (default: http://localhost:3000)
-- `API_KEYS` - Comma-separated list of API keys for authentication (required)
-
-4. Build the TypeScript code:
-```bash
+# edit .env with your credentials
 npm run build
 ```
 
-## Development
-
-Run the server in development mode:
+### Run
 
 ```bash
-npm run dev
+npm run dev              # dev mode
+npm run pm2:start        # production with PM2
+npm run pm2:logs         # tail logs
+npm run pm2:restart      # restart after deploy
 ```
 
-The server will start on `http://localhost:3000`
+Server listens on `PORT` (default `3000`).
 
-## Production Deployment with PM2
+### Required environment
 
-### First Time Setup
+| Variable | Notes |
+| --- | --- |
+| `API_KEYS` | Comma-separated bearer tokens (required) |
+| `R2_ACCOUNT_ID` | Cloudflare R2 account ID |
+| `R2_ACCESS_KEY_ID` | R2 access key |
+| `R2_SECRET_ACCESS_KEY` | R2 secret key |
+| `R2_MAIN_BUCKET_NAME` | R2 bucket name |
+| `R2_PUBLIC_BUCKET_URL` | Public bucket URL, e.g. `https://media.example.com` |
+| `PORT` | Server port (default `3000`) |
+| `SERVER_URL` | Full server URL for Swagger (default `http://localhost:3000`) |
 
-1. Install PM2 globally:
-```bash
-npm install -g pm2
-```
-
-2. Install PM2 log rotation:
-```bash
-pm2 install pm2-logrotate
-```
-
-3. Build and start the server:
-```bash
-npm run build
-npm run pm2:start
-```
-
-4. Save PM2 configuration (optional, for auto-restart on system reboot):
-```bash
-pm2 save
-pm2 startup
-```
-
-### PM2 Commands
-
-| Command | Description |
-|---------|-------------|
-| `npm run pm2:start` | Start the server with PM2 |
-| `npm run pm2:stop` | Stop the server |
-| `npm run pm2:restart` | Restart the server |
-| `npm run pm2:delete` | Remove from PM2 |
-| `npm run pm2:logs` | View real-time logs |
-| `npm run pm2:status` | Check server status |
-
-### Updating the Server
-
-After making code changes:
-
-```bash
-npm run build
-npm run pm2:restart
-```
-
-## Authentication
-
-The API uses **Bearer Token authentication**. All endpoints require a valid API key.
-
-### Getting Your API Key
-
-API keys are managed via the `API_KEYS` environment variable in `.env`.
-
-### Generate a New API Key
+### Generating an API key
 
 ```bash
 node -e "console.log('sk_live_' + require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Add the generated key to your `.env` file:
-```bash
-API_KEYS=sk_live_your_generated_key_here
-```
+Add it to `API_KEYS` (comma-separated if multiple).
 
-For multiple keys (comma-separated):
-```bash
-API_KEYS=sk_live_key1...,sk_live_key2...,sk_live_key3...
-```
+### Swagger UI
 
-### Using Your API Key
-
-Include the API key in the `Authorization` header:
-
-```bash
-curl -X POST http://localhost:3000/upload/pdf-screenshot \
-  -H "Authorization: Bearer YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://example.com/document.pdf"}'
-```
-
-### Unauthorized Response
-
-Requests without a valid API key will receive:
-
-```json
-HTTP 401 Unauthorized
-{
-  "statusCode": 401,
-  "error": "Unauthorized",
-  "message": "Invalid or missing API key. Include \"Authorization: Bearer YOUR_API_KEY\" header."
-}
-```
-
-## API Documentation
-
-### Interactive API Docs
-
-Once the server is running, visit the interactive Swagger UI documentation:
+Once the server is running:
 
 ```
 http://localhost:3000/docs
 ```
 
-Click the **🔒 Authorize** button and enter your API key to test endpoints.
+Click **🔒 Authorize**, paste your API key, and try endpoints directly.
 
-The documentation provides:
-- 📚 Complete API reference for all endpoints
-- 🧪 Interactive "Try it out" feature to test endpoints
-- 📋 Request/response schemas with examples
-- 🏷️ Organized by tags (health, upload)
-- 🔐 Built-in authentication testing
+---
 
-### API Endpoints
+## Path B — Vercel serverless
 
-#### Health Check
+The Vercel implementation lives entirely under `vercel/` and is self-contained (own `package.json`).
 
-```http
-GET /
+### One-time setup
+
+```bash
+cd vercel
+npm install
+npm i -g vercel          # if you don't have the CLI yet
+vercel login
+vercel link --yes --project pdf-screenshot
 ```
 
-**Headers:**
+### Configure environment
+
+Required (preview + production scopes):
+
+| Variable | Notes |
+| --- | --- |
+| `API_KEYS` | Comma-separated bearer tokens |
+| `R2_ACCOUNT_ID` | Cloudflare R2 account ID |
+| `R2_ACCESS_KEY_ID` | R2 access key |
+| `R2_SECRET_ACCESS_KEY` | R2 secret key |
+| `R2_MAIN_BUCKET_NAME` | R2 bucket name |
+| `R2_PUBLIC_BUCKET_URL` | Public bucket URL |
+
+Optional (rate limiting — function no-ops with a warning if unset):
+
+| Variable | Notes |
+| --- | --- |
+| `UPSTASH_REDIS_REST_URL` | Upstash Redis REST endpoint |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token |
+
+Add each one interactively (value never enters shell history or LLM context):
+
+```bash
+vercel env add API_KEYS preview
+vercel env add R2_ACCOUNT_ID preview
+# …repeat for every variable above, then for `production` scope when ready
 ```
-Authorization: Bearer YOUR_API_KEY
+
+### Deploy
+
+```bash
+npm run deploy           # preview deploy
+npm run deploy:prod      # production deploy
 ```
 
-**Response:**
-```json
-{
-  "message": "Hello from Hetzner Node server fastify"
-}
+> **Vercel "Deployment Protection"**: by default, preview URLs require Vercel SSO. Either disable it (Project Settings → Deployment Protection) before testing from external clients, or use `vercel curl` (the CLI handles SSO automatically).
+
+### Local validation without deploying
+
+```bash
+cd vercel
+node scripts/smoke-render.mjs           # renderer-only sanity, no R2/Vercel needed
+npx tsx scripts/smoke-handler.mjs       # handler guard-branch checks
+npx tsc --noEmit                        # typecheck
+npm run dev                             # `vercel dev` against linked project + env
 ```
 
-#### Generate PDF Screenshot
+---
 
-```http
-POST /upload/pdf-screenshot
-```
+## API
 
-**Authentication:** Required
+Both deploy paths expose the same endpoint.
 
-**Headers:**
+### `POST /upload/pdf-screenshot` (Fastify) / `POST /api/upload/pdf-screenshot` (Vercel)
+
+**Headers**
 ```
 Authorization: Bearer YOUR_API_KEY
 Content-Type: application/json
 ```
 
-**Rate Limit:** 10 requests per hour per IP address
-
-**Request Body:**
+**Body**
 ```json
-{
-  "url": "https://example.com/document.pdf"
-}
+{ "url": "https://example.com/document.pdf", "userId": "alice" }
 ```
 
-**Success Response (200):**
+**Success (200)**
 ```json
 {
   "success": true,
-  "path": "test/thumb-document.png",
-  "publicUrl": "https://your-r2-domain.com/test/thumb-document.png"
+  "path": "pdf_thumbnails/alice/thumb-document.png",
+  "publicUrl": "https://media.example.com/pdf_thumbnails/alice/thumb-document.png"
 }
 ```
 
-**Unauthorized Response (401):**
-```json
-{
-  "statusCode": 401,
-  "error": "Unauthorized",
-  "message": "Invalid or missing API key. Include \"Authorization: Bearer YOUR_API_KEY\" header."
-}
+**Errors**
+
+| Code | Meaning |
+| --- | --- |
+| `400` | Invalid request body or PDF could not be fetched |
+| `401` | Missing or invalid bearer token |
+| `429` | Rate limit exceeded |
+| `500` | Render or upload failure (details in body) |
+
+### Curl
+
+Fastify:
+```bash
+curl -X POST http://localhost:3000/upload/pdf-screenshot \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com/document.pdf","userId":"alice"}'
 ```
 
-**Error Response (400/500):**
-```json
-{
-  "success": false,
-  "error": "Error message",
-  "details": "Detailed error information"
-}
+Vercel:
+```bash
+curl -X POST https://<your-deployment>.vercel.app/api/upload/pdf-screenshot \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com/document.pdf","userId":"alice"}'
 ```
 
-**Rate Limit Response (429):**
-```json
-{
-  "statusCode": 429,
-  "error": "Too Many Requests",
-  "message": "PDF processing rate limit exceeded. Maximum 10 requests per hour. Try again in 45 minutes.",
-  "retryAfter": 2700000
-}
-```
+---
 
-**Rate Limit Headers:**
-All responses include rate limit information:
-```
-x-ratelimit-limit: 10
-x-ratelimit-remaining: 7
-x-ratelimit-reset: 1640000000000
-```
+## Rate limiting
 
-## Rate Limiting
+- **Fastify (Hetzner)** — `@fastify/rate-limit`. Global: 100 req/min/IP. PDF endpoint: 10 req/hour/IP. Localhost is whitelisted.
+- **Vercel** — `@upstash/ratelimit` against Upstash Redis. Global: 100 req/min/IP. PDF endpoint: 10 req/min/IP. If Upstash env vars are unset, the limiter logs a warning and allows all traffic.
 
-The API implements rate limiting to prevent abuse and ensure fair usage:
+Rate-limit headers (`x-ratelimit-limit`, `x-ratelimit-remaining`, `x-ratelimit-reset`) are present on the Fastify path.
 
-### Global Rate Limits
-- **100 requests per minute** per IP address across all endpoints
-- Applies to all API calls
+---
 
-### Endpoint-Specific Limits
-- **Health Check (`GET /`)**: 100 requests per minute
-- **PDF Processing (`POST /upload/pdf-screenshot`)**: 10 requests per hour
-
-### Rate Limit Headers
-Every response includes these headers:
-- `x-ratelimit-limit` - Maximum requests allowed in time window
-- `x-ratelimit-remaining` - Requests remaining in current window
-- `x-ratelimit-reset` - Unix timestamp when the limit resets
-
-### Rate Limit Exceeded
-When you exceed the limit, you'll receive:
-```json
-HTTP 429 Too Many Requests
-{
-  "statusCode": 429,
-  "error": "Too Many Requests", 
-  "message": "Rate limit exceeded. Try again later.",
-  "retryAfter": 3600000
-}
-```
-
-### Whitelisted IPs
-- Localhost (127.0.0.1) is whitelisted for development
-
-## Configuration
-
-### PM2 Configuration (`ecosystem.config.js`)
-
-- **instances**: Number of instances to run (default: 1)
-- **max_memory_restart**: Auto-restart if memory exceeds limit (default: 1G)
-- **autorestart**: Automatically restart on crashes
-- **logs**: Stored in `./logs/` directory
-
-### Log Rotation
-
-PM2 automatically rotates logs with these settings:
-- Max log size: 10MB
-- Retained files: 30 old logs
-- Compression: Enabled for old logs
-- Check interval: Every 30 seconds
-
-## Project Structure
+## Project structure
 
 ```
-pdf-screenshot/
-├── index.ts              # Main server file with Fastify initialization
-├── env.schema.ts         # Environment variable schema and types
-├── swagger.config.ts     # Swagger/OpenAPI configuration
-├── rate-limit.config.ts  # Rate limiting configuration
-├── types.ts              # TypeScript type definitions
-├── r2Client.ts           # R2 storage client
-├── schemas/              # Reusable schemas
-│   └── common-responses.ts  # Common response schemas (400, 401, 429, 500)
-├── routes/               # Route handlers
-│   ├── root.ts           # GET / endpoint
+pdf-url-screenshot/
+├── index.ts                 # Fastify entry
+├── routes/                  # Fastify route handlers
+│   ├── root.ts
 │   └── upload/
-│       └── pdf-screenshot.ts  # POST /upload/pdf-screenshot endpoint
-├── ecosystem.config.js   # PM2 configuration
-├── tsconfig.json         # TypeScript configuration
-├── package.json          # Dependencies and scripts
-├── dist/                 # Compiled JavaScript (generated)
-└── logs/                 # PM2 logs (generated)
+│       └── pdf-screenshot.ts
+├── schemas/                 # Shared response schemas
+├── r2Client.ts              # S3-API client for R2
+├── env.schema.ts            # Env validation (Fastify)
+├── swagger.config.ts        # OpenAPI + Swagger UI config
+├── rate-limit.config.ts     # Rate limit config (Fastify)
+├── types.ts
+├── ecosystem.config.js      # PM2 config
+├── tsconfig.json
+├── package.json
+│
+├── vercel/                  # Vercel serverless implementation
+│   ├── api/
+│   │   ├── upload/pdf-screenshot.ts    # handler (default export)
+│   │   └── _lib/
+│   │       ├── pdf-render.ts           # pdfjs-dist + canvas renderer
+│   │       ├── r2-upload.ts            # S3 client wrapper
+│   │       ├── auth.ts                 # bearer token check
+│   │       ├── rate-limit.ts           # Upstash-backed limiter
+│   │       └── schemas.ts              # zod schemas
+│   ├── scripts/             # smoke tests (renderer, handler)
+│   ├── package.json
+│   ├── vercel.json
+│   ├── tsconfig.json
+│   └── .env.example
+│
+└── docs/
+    └── serverless-migration.md         # detailed log of the move to Vercel
 ```
 
-## Technical Details
+---
 
-### PDF Rendering
+## Technical details
 
-- Uses `pdfjs-dist` (version 3.4.120) for PDF parsing
-- Renders to canvas with `node-canvas` (version 3.2.0)
-- Default scale: 1.5x for better quality
-- Output format: PNG
+### PDF rendering
+
+- `pdfjs-dist 3.4.120` (legacy build) + `canvas 3.2.0` (Cairo).
+- Renders page 1 at 1.5× scale by default.
+- Output is a PNG buffer.
 
 ### Storage
 
-- Uploads to Cloudflare R2 using AWS S3 SDK
-- Automatic filename generation from PDF URL
-- Returns public URL for immediate access
+- Cloudflare R2 via AWS S3 SDK (`@aws-sdk/client-s3`).
+- Object key shape: `pdf_thumbnails/{userId}/thumb-{filename}.png`.
+- Public URL returned in the response.
+
+---
 
 ## Troubleshooting
 
-### Check PM2 Status
+### Fastify (Hetzner)
+
 ```bash
-npm run pm2:status
+npm run pm2:status     # check process state
+npm run pm2:logs       # tail live logs
+npm run pm2:restart    # restart after deploy
+npm run pm2:delete && npm run build && npm run pm2:start   # full reset
 ```
 
-### View Logs
+### Vercel
+
 ```bash
-npm run pm2:logs
+vercel ls                                       # list recent deployments
+vercel inspect --logs <deployment-url>          # build logs
+vercel logs <deployment-url> --json             # runtime logs
+vercel curl "<deployment-url>/api/..." -- ...   # auth-aware curl through deployment protection
 ```
 
-### Restart Server
-```bash
-npm run pm2:restart
-```
-
-### Clear and Restart
-```bash
-npm run pm2:delete
-npm run build
-npm run pm2:start
-```
+For the full history of how the Vercel path was put together (what broke, what got pinned, why we ended up on Node 22 + `canvas` instead of other combos), see [`docs/serverless-migration.md`](docs/serverless-migration.md).
